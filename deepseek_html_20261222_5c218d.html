@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>QR Плеер</title>
+<style>
+  :root {
+    --bg: #0f1220;
+    --card: #1a1f35;
+    --accent: #6c5ce7;
+    --accent2: #00d2ff;
+    --text: #eef0ff;
+    --muted: #8a91b4;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    background: radial-gradient(circle at 20% 20%, #1b2142, var(--bg) 60%);
+    color: var(--text);
+    padding: 20px;
+  }
+  .player {
+    width: 100%;
+    max-width: 420px;
+    background: linear-gradient(160deg, var(--card), #141830);
+    border-radius: 28px;
+    padding: 28px;
+    box-shadow: 0 25px 60px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.06);
+    border: 1px solid rgba(255,255,255,.07);
+  }
+  .cover {
+    width: 100%;
+    aspect-ratio: 1/1;
+    border-radius: 20px;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 64px;
+    margin-bottom: 22px;
+    position: relative;
+    overflow: hidden;
+  }
+  .cover::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(circle at 30% 25%, rgba(255,255,255,.25), transparent 60%);
+  }
+  .cover.playing { animation: pulse 2.4s ease-in-out infinite; }
+  @keyframes pulse {
+    0%,100% { box-shadow: 0 0 0 0 rgba(108,92,231,.5); }
+    50% { box-shadow: 0 0 0 18px rgba(108,92,231,0); }
+  }
+  h1 {
+    font-size: 1.35rem;
+    font-weight: 700;
+    text-align: center;
+    margin-bottom: 4px;
+  }
+  .artist {
+    text-align: center;
+    color: var(--muted);
+    font-size: .95rem;
+    margin-bottom: 20px;
+  }
+  .progress-wrap {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: .78rem;
+    color: var(--muted);
+    margin-bottom: 18px;
+  }
+  input[type=range] {
+    -webkit-appearance: none;
+    flex: 1;
+    height: 6px;
+    border-radius: 99px;
+    background: rgba(255,255,255,.12);
+    outline: none;
+    cursor: pointer;
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 16px; height: 16px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    box-shadow: 0 0 10px rgba(108,92,231,.8);
+    cursor: pointer;
+  }
+  input[type=range]::-moz-range-thumb {
+    width: 16px; height: 16px;
+    border: none;
+    border-radius: 50%;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    cursor: pointer;
+  }
+  .controls {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 18px;
+    margin-bottom: 22px;
+  }
+  button {
+    border: none;
+    background: none;
+    color: var(--text);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: transform .15s, color .15s, background .15s;
+  }
+  button:active { transform: scale(.9); }
+  .btn-icon {
+    width: 48px; height: 48px;
+    border-radius: 50%;
+    background: rgba(255,255,255,.07);
+  }
+  .btn-icon:hover { background: rgba(255,255,255,.14); }
+  .btn-icon svg { width: 22px; height: 22px; fill: var(--text); }
+  .btn-play {
+    width: 68px; height: 68px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    box-shadow: 0 8px 25px rgba(108,92,231,.55);
+  }
+  .btn-play svg { width: 28px; height: 28px; fill: #fff; }
+  .btn-play:hover { filter: brightness(1.12); }
+  .volume-wrap {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: var(--muted);
+  }
+  .volume-wrap svg { width: 20px; height: 20px; fill: var(--muted); flex-shrink: 0; }
+  .qr-hint {
+    text-align: center;
+    color: var(--muted);
+    font-size: .75rem;
+    margin-top: 18px;
+    padding-top: 16px;
+    border-top: 1px solid rgba(255,255,255,.08);
+  }
+  audio { display: none; }
+</style>
+</head>
+<body>
+
+<div class="player">
+  <div class="cover" id="cover">🎵</div>
+  <h1 id="title">Название трека</h1>
+  <div class="artist" id="artist">Исполнитель</div>
+
+  <div class="progress-wrap">
+    <span id="cur">0:00</span>
+    <input type="range" id="seek" value="0" min="0" max="100" step="0.1">
+    <span id="dur">0:00</span>
+  </div>
+
+  <div class="controls">
+    <button class="btn-icon" id="prev" title="Предыдущий">
+      <svg viewBox="0 0 24 24"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></svg>
+    </button>
+    <button class="btn-play" id="play" title="Играть">
+      <svg id="playIcon" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+    </button>
+    <button class="btn-icon" id="next" title="Следующий">
+      <svg viewBox="0 0 24 24"><path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></svg>
+    </button>
+  </div>
+
+  <div class="volume-wrap">
+    <svg viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3a4.5 4.5 0 00-2.5-4v8a4.47 4.47 0 002.5-4z"/></svg>
+    <input type="range" id="volume" min="0" max="1" step="0.01" value="0.8">
+  </div>
+
+  <div class="qr-hint">Отсканируйте QR-код — слушайте прямо сейчас</div>
+
+  <audio id="audio" preload="metadata"></audio>
+</div>
+
+<script>
+const tracks = [
+  {
+    title: "Название трека 1",
+    artist: "Исполнитель 1",
+    src: "track1.mp3",
+    cover: "🎵"
+  },
+  {
+    title: "Название трека 2",
+    artist: "Исполнитель 2",
+    src: "track2.mp3",
+    cover: "🎧"
+  },
+  {
+    title: "Название трека 3",
+    artist: "Исполнитель 3",
+    src: "track3.mp3",
+    cover: "🎸"
+  }
+];
+
+const audio = document.getElementById('audio');
+const playBtn = document.getElementById('play');
+const playIcon = document.getElementById('playIcon');
+const seek = document.getElementById('seek');
+const curEl = document.getElementById('cur');
+const durEl = document.getElementById('dur');
+const volume = document.getElementById('volume');
+const cover = document.getElementById('cover');
+const titleEl = document.getElementById('title');
+const artistEl = document.getElementById('artist');
+
+let index = 0;
+let isSeeking = false;
+
+function fmt(t) {
+  if (!isFinite(t)) return '0:00';
+  const m = Math.floor(t / 60);
+  const s = Math.floor(t % 60).toString().padStart(2, '0');
+  return `${m}:${s}`;
+}
+
+function loadTrack(i) {
+  const t = tracks[i];
+  audio.src = t.src;
+  titleEl.textContent = t.title;
+  artistEl.textContent = t.artist;
+  cover.textContent = t.cover;
+  audio.volume = volume.value;
+}
+
+function playPause() {
+  if (audio.paused) {
+    audio.play();
+  } else {
+    audio.pause();
+  }
+}
+
+playBtn.addEventListener('click', playPause);
+
+audio.addEventListener('play', () => {
+  playIcon.innerHTML = '<path d="M6 5h4v14H6zm8 0h4v14h-4z"/>';
+  cover.classList.add('playing');
+});
+
+audio.addEventListener('pause', () => {
+  playIcon.innerHTML = '<path d="M8 5v14l11-7z"/>';
+  cover.classList.remove('playing');
+});
+
+audio.addEventListener('loadedmetadata', () => {
+  durEl.textContent = fmt(audio.duration);
+});
+
+audio.addEventListener('timeupdate', () => {
+  if (!isSeeking && audio.duration) {
+    seek.value = (audio.currentTime / audio.duration) * 100;
+    curEl.textContent = fmt(audio.currentTime);
+  }
+});
+
+seek.addEventListener('input', () => {
+  isSeeking = true;
+  curEl.textContent = fmt((seek.value / 100) * audio.duration);
+});
+
+seek.addEventListener('change', () => {
+  if (audio.duration) {
+    audio.currentTime = (seek.value / 100) * audio.duration;
+  }
+  isSeeking = false;
+});
+
+volume.addEventListener('input', () => {
+  audio.volume = volume.value;
+});
+
+document.getElementById('next').addEventListener('click', () => {
+  index = (index + 1) % tracks.length;
+  loadTrack(index);
+  audio.play();
+});
+
+document.getElementById('prev').addEventListener('click', () => {
+  index = (index - 1 + tracks.length) % tracks.length;
+  loadTrack(index);
+  audio.play();
+});
+
+audio.addEventListener('ended', () => {
+  index = (index + 1) % tracks.length;
+  loadTrack(index);
+  audio.play();
+});
+
+loadTrack(index);
+</script>
+
+</body>
+</html>
